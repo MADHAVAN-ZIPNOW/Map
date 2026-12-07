@@ -1,0 +1,100 @@
+# Dhisai backend. One command after the one-time data step:
+#   ./infra/scripts/setup-data.ps1   (Windows)  or  ./infra/scripts/setup-data.sh
+#   docker compose up -d
+# Everything here is free/open source and self-hosted. Nothing calls openstreetmap.org tile servers.
+
+name: dhisai
+
+services:
+  # ---- routing + map matching (Valhalla: route, trace_attributes/Meili, multimodal, isochrone) --------
+  valhalla:
+    image: ghcr.io/gis-ops/docker-valhalla/valhalla:latest
+    container_name: dhisai-valhalla
+    ports: ["8002:8002"]
+    volumes:
+      - ./data/valhalla:/custom_files
+    environment:
+      - tile_urls=${VALHALLA_PBF_URL:-}          # optional: let the image download the extract itself
+      - use_tiles_ignore_pbf=False
+      - build_admins=True                        # country/state info for tolls, driving side
+      - build_time_zones=True                    # needed for depart_at / arrive_by
+      - build_elevation=False
+      - build_transit=${BUILD_TRANSIT:-False}    # True once GTFS is in data/valhalla/transit_feeds
+      - server_threads=${VALHALLA_THREADS:-4}
+      - force_rebuild=False
+    restart: unless-stopped
+
+  # ---- vector tiles: build once with Planetiler (OpenMapTiles schema), serve with Martin ---------------
+  tiles-build:
+    image: ghcr.io/onthegomap/planetiler:latest
+    container_name: dhisai-tiles-build
+    profiles: ["build"]                          # docker compose --profile build run --rm tiles-build
+    volumes:
+      - ./data:/data
+    command: >
+      --osm-path=/data/osm/${OSM_PBF:-region.osm.pbf}
+      --output=/data/tiles/region.mbtiles
+      --bounds=${REGION_BOUNDS:-76.2,8.0,80.4,13.6}
+      --download=false --force
+      --nodemap-type=sparsearray --storage=ram
+
+  martin:
+    image: ghcr.io/maplibre/martin:latest
+    container_name: dhisai-martin
+    command: ["--config", "/config/martin.yaml"]
+    volumes:
+      - ./data/tiles:/data/tiles:ro
+      - ./data/fonts:/data/fonts:ro
+      - ./infra/martin:/config:ro
+    ports: ["3000:3000"]
+    restart: unless-stopped
+
+  # ---- geocoding (heavy first import: hours for a state; it is a separate profile) ----------------------
+  nominatim:
+    image: mediagis/nominatim:4.4
+    container_name: dhisai-nominatim
+    profiles: ["geocoding"]
+    ports: ["8081:8080"]
+    environment:
+      PBF_URL: ${NOMINATIM_PBF_URL:-https://download.geofabrik.de/asia/india/southern-zone-latest.osm.pbf}
+      IMPORT_STYLE: address
+      NOMINATIM_PASSWORD: ${NOMINATIM_PASSWORD:-change-me}
+      THREADS: ${NOMINATIM_THREADS:-4}
+    volumes:
+      - nominatim-data:/var/lib/postgresql/14/main
+    shm_size: 1gb
+    restart: unless-stopped
+
+  # ---- live + typical traffic per road segment and per direction ------------------------------------------
+  traffic:
+    build:
+      context: .
+      dockerfile: services/traffic/Dockerfile
+    container_name: dhisai-traffic
+    environment:
+      - PORT=8090
+      - ROADS_FILE=/data/roads/roads.geojsonl    # built by infra/scripts/build-roads (falls back to a tiny sample)
+      - ROADS_BBOX=${TRAFFIC_BBOX:-80.10,12.85,80.35,13.25}   # Chennai; keep memory small
+      - MIN_PROBES=${MIN_PROBES:-3}              # k-anonymity before a probe-only value is shown
+      - DEMO=${TRAFFIC_DEMO:-0}                  # 1 = SIMULATED speeds so you can see the UI
+      - DRIVE_ON=left
+      - DATABASE_URL=${DATABASE_URL:-}           # optional Postgres (Neon) for wrong-guidance reports
+      - PROVIDER_ENABLED=${PROVIDER_ENABLED:-0}  # optional third-party feed (config toggle)
+      - PROVIDER_URL=${PROVIDER_URL:-}
+    volumes:
+      - ./data/roads:/data/roads:ro
+    ports: ["8090:8090"]
+    restart: unless-stopped
+
+  # ---- single entry point for the apps -------------------------------------------------------------------
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: dhisai-gateway
+    volumes:
+      - ./infra/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports: ["8080:8080"]
+    depends_on: [valhalla, martin, traffic]
+    restart: unless-stopped
+
+volumes:
+  nominatim-data:

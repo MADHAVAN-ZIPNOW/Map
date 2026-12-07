@@ -1,0 +1,10 @@
+listen_addresses: '0.0.0.0:3000'
+
+# Tile source name = file name: data/tiles/region.mbtiles -> /region/{z}/{x}/{y}
+mbtiles:
+  paths:
+    - /data/tiles
+
+# Glyphs: drop .ttf/.otf files in data/fonts (infra/scripts/fetch-fonts does this). Served at /font/{stack}/{range}.
+fonts:
+  - /data/fonts
