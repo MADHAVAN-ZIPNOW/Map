@@ -9,6 +9,7 @@ import { cardHtml, currentRoadBarHtml, esc, turnArrowSvg } from './card';
 import { DEMO_CENTER, demoJunction } from './demo';
 import { APP_NAME, buildStyle } from './style';
 import { vehicleLabel, vehicleSvg } from './vehicles';
+import { availabilityHtml, availabilityProvider } from './availability';
 
 const API: string = (import.meta as any).env?.VITE_API ?? 'http://localhost:8080';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -169,11 +170,14 @@ function renderPlaceCard() {
   const isHome = saved.home && Math.abs(saved.home.lat - p.lat) < 1e-4 && Math.abs(saved.home.lng - p.lng) < 1e-4;
   const isWork = saved.work && Math.abs(saved.work.lat - p.lat) < 1e-4 && Math.abs(saved.work.lng - p.lng) < 1e-4;
   card.innerHTML = `<h2>${esc(p.label)}</h2><div class="sub">${esc(p.sub || 'Dropped pin')}</div><div class="coord">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div>
+    ${String((p as any).kind ?? '').startsWith('swap') ? '<div id="pc-avail"></div>' : ''}
     <div class="actions"><button class="pill fill" id="pc-dir">${ico('dir')}Directions</button>
     <button class="pill" id="pc-share">${ico('share')}Share</button>
     <button class="pill" id="pc-home">${ico('home')}${isHome ? 'Home ✓' : 'Set as Home'}</button>
     <button class="pill" id="pc-work">${ico('work')}${isWork ? 'Work ✓' : 'Set as Work'}</button>
     <button class="pill" id="pc-close">${ico('close')}Close</button></div>`;
+  const av = document.getElementById('pc-avail');
+  if (av) availabilityProvider.getAvailability(String((p as any).id ?? `${p.lat},${p.lng}`)).then((a) => { av.innerHTML = availabilityHtml(a, esc); });
   $('pc-dir').onclick = () => { pinMk?.remove(); openDirections(p); };
   $('pc-share').onclick = () => sharePlace(`${p.label} – ${APP_NAME}`, `${location.origin}${location.pathname}#/place/${p.lat.toFixed(5)},${p.lng.toFixed(5)}`);
   $('pc-home').onclick = () => { saved.home = { label: p.label, sub: p.sub, lng: p.lng, lat: p.lat }; persistSaved(); renderChips(); renderPlaceCard(); toast('Saved as Home'); };

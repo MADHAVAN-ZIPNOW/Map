@@ -179,6 +179,8 @@ dialog button { border: 1px solid var(--line); padding: 9px 16px; margin: 6px 6p
 @media (max-width: 640px) and (max-height: 520px) { #side { max-height: 70dvh; } #hud-then { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
+.avail { margin: 8px 0 4px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 3px; font-size: 13.5px; } .avail small { color: var(--muted); font-size: 12px; } .avail a { color: var(--accent); }
+.avail a.pill { justify-self: start; margin-top: 4px; padding: 6px 12px; text-decoration: none; display: inline-block; border: 1px solid var(--line); border-radius: 999px; }
 .nr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 10px 4px; }
 .nr select { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 999px; padding: 5px 10px; }
 .nr button { color: var(--accent); font-weight: 600; font-size: 13px; padding: 6px 10px; } .nr button:hover { background: var(--accent-soft); }
