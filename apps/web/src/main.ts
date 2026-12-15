@@ -10,8 +10,10 @@ import { DEMO_CENTER, demoJunction } from './demo';
 import { APP_NAME, buildStyle } from './style';
 import { vehicleLabel, vehicleSvg } from './vehicles';
 import { availabilityHtml, availabilityProvider } from './availability';
+import { checkForUpdate } from './update';
 
 const API: string = (import.meta as any).env?.VITE_API ?? 'http://localhost:8080';
+void checkForUpdate(); // only acts inside the installed Android app (see update.ts)
 
 // Error capture -> traffic service /log (shown on /monitor). No cookies, no user ids; query/hash stripped server-side.
 const LOG_URL = `${API}/traffic/log`;

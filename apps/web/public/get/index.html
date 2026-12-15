@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Get Dhisai for Android</title>
+<meta name="description" content="Download the Dhisai Android app: free, open-source navigation with junction guidance.">
+<meta name="theme-color" content="#1a73e8">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--fg:#1f2328;--muted:#5d6673;--line:#e1e5ee;--accent:#1a73e8;--accent-fg:#fff;--warn:#c25100;--ok:#137333}
+@media (prefers-color-scheme:dark){:root{--bg:#14181d;--card:#1b1f24;--fg:#e9edf2;--muted:#a2adba;--line:#2c333b;--accent:#8ab4f8;--accent-fg:#0b1b33;--warn:#ffab70;--ok:#81c995}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 "Segoe UI",Inter,Roboto,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+main{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:28px;margin:12px 0 0;text-wrap:balance}h2{font-size:15px;margin:0 0 8px}p{margin:0}
+.muted{color:var(--muted)}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:14px;background:var(--accent);color:var(--accent-fg);font-weight:600;font-size:17px;text-decoration:none;border:0;width:100%;cursor:pointer}
+.btn[aria-disabled=true]{background:var(--line);color:var(--muted);pointer-events:none}
+.btn.alt{background:transparent;color:var(--accent);border:1px solid var(--line);min-height:44px;font-size:15px}
+.btn:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px}dt{color:var(--muted)}dd{margin:0;word-break:break-all}
+ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}code{font-size:12.5px;background:var(--bg);padding:1px 5px;border-radius:5px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;border:1px solid currentColor}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="tag" id="tag" style="color:var(--muted)">Checking…</span>
+    <h1>Get Dhisai for Android</h1>
+    <p class="muted">Free, open-source navigation that tells you which lane to take at each junction.</p>
+  </header>
+
+  <section class="card" aria-live="polite">
+    <a id="dl" class="btn" href="#" aria-disabled="true">Checking latest version…</a>
+    <dl id="meta" style="margin-top:14px" hidden></dl>
+    <div id="notes" style="margin-top:14px" hidden></div>
+    <p id="soon" class="muted" style="margin-top:12px" hidden>The Android app is still in development. Until then the web app works in any mobile browser.</p>
+  </section>
+
+  <a class="btn alt" href="../">Open the web app instead</a>
+
+  <section class="card" id="how" hidden>
+    <h2>How to install</h2>
+    <ol>
+      <li>Download the file above on your Android phone.</li>
+      <li>Open it. If Android asks, allow installs from this browser ("Install unknown apps").</li>
+      <li>Tap Install, then Open.</li>
+    </ol>
+    <p class="muted" style="margin-top:10px;font-size:14px">Compare the SHA-256 above with the downloaded file if you want to confirm it is untampered. Android only; there is no iPhone build.</p>
+  </section>
+
+  <button class="btn alt" id="share" type="button" hidden>Copy link to share</button>
+</main>
+<script>
+// /get (no trailing slash) would break the relative links below
+if (!location.pathname.endsWith('/') && !location.pathname.endsWith('.html')) location.replace(location.pathname + '/' + location.search + location.hash);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mb = (b) => (b / 1048576).toFixed(1) + ' MB';
+(async () => {
+  let m;
+  try { const r = await fetch('latest.json', { cache: 'no-store' }); if (!r.ok) throw 0; m = await r.json(); }
+  catch { $('tag').textContent = 'Offline'; $('dl').textContent = 'Could not check the latest version'; $('soon').hidden = false; return; }
+  const ready = m.version && m.apk;
+  $('share').hidden = false;
+  $('share').onclick = async () => { try { await navigator.clipboard.writeText(location.href.split('#')[0]); $('share').textContent = 'Link copied'; } catch { $('share').textContent = location.href; } };
+  if (!ready) { $('tag').textContent = 'Coming soon'; $('dl').textContent = 'Android app coming soon'; $('soon').hidden = false; return; }
+  $('tag').textContent = 'Version ' + m.version; $('tag').style.color = 'var(--ok)';
+  const dl = $('dl'); dl.removeAttribute('aria-disabled'); dl.href = m.apk; dl.setAttribute('download', ''); dl.textContent = 'Download APK' + (m.sizeBytes ? ' (' + mb(m.sizeBytes) + ')' : '');
+  const rows = [['Version', m.version], ['Released', m.released || ''], ['SHA-256', m.sha256 || '']].filter((r) => r[1]);
+  $('meta').innerHTML = rows.map((r) => '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>').join(''); $('meta').hidden = false;
+  if (Array.isArray(m.notes) && m.notes.length) { $('notes').innerHTML = '<h2>What is new</h2><ul style="margin:0;padding-left:20px">' + m.notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>'; $('notes').hidden = false; }
+  $('how').hidden = false;
+})();
+</script>
+</body>
+</html>
