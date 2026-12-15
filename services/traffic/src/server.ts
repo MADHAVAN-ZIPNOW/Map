@@ -151,9 +151,9 @@ function overlayFeatures(roads: Road[]) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   const path = url.pathname.replace(/^\/traffic/, '') || '/';
-  // Live request log (status, method, path without query, duration). Monitor/health traffic is skipped so it doesn't drown real requests.
+  // Live request log (status, method, path without query, duration). Monitor/health traffic is flagged as noise and kept in its own small buffer.
   const t0 = performance.now();
-  if (req.method !== 'OPTIONS' && !['/log', '/monitor/data', '/health'].includes(path))
+  if (req.method !== 'OPTIONS')
     res.on('finish', () => addRequest(req.method ?? 'GET', url.pathname, res.statusCode, performance.now() - t0, sizes.get(res), req.headers['user-agent']));
   try {
     if (req.method === 'OPTIONS') return json(res, 204, {});
