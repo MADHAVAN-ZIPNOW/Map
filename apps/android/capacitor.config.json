@@ -1,0 +1,7 @@
+{
+  "appId": "app.dhisai.navigation",
+  "appName": "Dhisai",
+  "webDir": "../web/dist",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}

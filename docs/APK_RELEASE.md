@@ -25,3 +25,9 @@ There is no Dhisai APK yet (mobile app is Phase 6 in ROADMAP.md). Everything bel
 - It fetches `/get/latest.json` (no cache) and compares versions. Newer version available: "Update available" with Later.
   Dismissing hides that version until a newer one ships. Below `minSupported`: "Update required", no Later, Esc is blocked.
 - The Update button opens `/get/`. Nothing identifying is sent.
+
+## Hosting and signing (as built for 1.0.0)
+- The APK is served straight from the Render static site: `apps/web/public/get/dhisai-1.0.0.apk`, link `https://dhisai-map-hzya.onrender.com/get/dhisai-1.0.0.apk`. Each new version adds ~3 MB to the repo; once releases are frequent, move APKs to GitHub Releases and point `latest.json` at them.
+- Release builds are signed with a private key (`dhisai-release.jks`) that is **not** in this repo. Back it up. If it is lost, installed users cannot update in place. Never commit it (`.gitignore` blocks `*.jks`).
+- Build: `cd apps/android && npm install`, build the web app with `VITE_API`, `VITE_SITE`, `VITE_APP_VERSION` set, `npx cap sync android`, then `cd android && ./gradlew assembleRelease`, then `zipalign -p 4` and `apksigner sign` with your key.
+- Windows note: build on a healthy drive; set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to the SDK.

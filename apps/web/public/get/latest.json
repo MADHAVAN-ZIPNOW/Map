@@ -1,11 +1,15 @@
 {
   "app": "Dhisai",
-  "version": null,
-  "versionCode": 0,
-  "minSupported": "0.0.0",
-  "apk": null,
-  "sha256": null,
-  "sizeBytes": null,
-  "released": null,
-  "notes": []
+  "version": "1.0.0",
+  "versionCode": 1,
+  "minSupported": "1.0.0",
+  "apk": "https://dhisai-map-hzya.onrender.com/get/dhisai-1.0.0.apk",
+  "sha256": "ca234477744998f4c2ddd8cfdf4acdb9aaf2cc39936540a9d74b36325d61cd79",
+  "sizeBytes": 3250310,
+  "released": "2026-12-15",
+  "notes": [
+    "First release",
+    "Junction and lane guidance with voice prompts in English, Tamil and Hindi",
+    "Per-direction traffic view, Chennai battery-swap layer"
+  ]
 }

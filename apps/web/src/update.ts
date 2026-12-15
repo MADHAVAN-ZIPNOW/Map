@@ -1,9 +1,11 @@
 /**
  * In-app update prompt for the installed Android app (the APK).
- * The native wrapper must tell the web app which version it is, by either
- *   - setting window.DHISAI_APP_VERSION = '1.2.3' before the page script runs, or
- *   - loading the page with ?appv=1.2.3
- * Ordinary web visitors have neither, so they never see the popup (the web app is always the latest).
+ * The app build tells the web app which version it is, by any of
+ *   - VITE_APP_VERSION at build time (apps/android does this), or
+ *   - window.DHISAI_APP_VERSION = '1.2.3' set by a wrapper before the page script runs, or
+ *   - loading the page with ?appv=1.2.3 (testing)
+ * Ordinary web visitors have none, so they never see the popup (the web app is always the latest).
+ * VITE_SITE is the public site that hosts /get/ (needed in the app, where the page origin is local).
  * Source of truth: /get/latest.json (written by infra/scripts/apk-manifest.mjs). No tracking, no identifiers sent.
  */
 export interface UpdateManifest { version: string | null; apk: string | null; minSupported?: string; notes?: string[]; sizeBytes?: number | null }
@@ -28,12 +30,17 @@ export function updateDecision(current: string, m: UpdateManifest, dismissed?: s
 
 export function installedAppVersion(): string | null {
   const w = window as any;
-  return w.DHISAI_APP_VERSION ?? new URLSearchParams(location.search).get('appv') ?? null;
+  return w.DHISAI_APP_VERSION ?? (import.meta as any).env?.VITE_APP_VERSION ?? new URLSearchParams(location.search).get('appv') ?? null;
 }
+
+const siteBase = (): string => {
+  const s = (import.meta as any).env?.VITE_SITE as string | undefined;
+  return s ? s.replace(/\/?$/, '/') : document.baseURI;
+};
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-export async function checkForUpdate(manifestUrl = new URL('get/latest.json', document.baseURI).href): Promise<void> {
+export async function checkForUpdate(manifestUrl = new URL('get/latest.json', siteBase()).href): Promise<void> {
   const current = installedAppVersion();
   if (!current) return;
   let m: UpdateManifest;
@@ -51,7 +58,7 @@ export async function checkForUpdate(manifestUrl = new URL('get/latest.json', do
     ${notes ? `<ul style="margin:0 0 12px;padding-left:20px">${notes}</ul>` : ''}
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
       ${d === 'optional' ? '<button id="upd-later" type="button">Later</button>' : ''}
-      <a id="upd-go" href="${esc(new URL('get/', document.baseURI).href)}" target="_blank" rel="noopener" style="background:var(--accent);color:var(--accent-fg);padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;min-height:40px;display:inline-flex;align-items:center">Update</a>
+      <a id="upd-go" href="${esc(new URL('get/', siteBase()).href)}" target="_blank" rel="noopener" style="background:var(--accent);color:var(--accent-fg);padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;min-height:40px;display:inline-flex;align-items:center">Update</a>
     </div>`;
   if (d === 'required') dlg.addEventListener('cancel', (e) => e.preventDefault()); // Esc cannot close it
   document.body.appendChild(dlg);

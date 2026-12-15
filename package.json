@@ -5,7 +5,7 @@
   "description": "Dhisai (திசை) - free, open-source navigation with junction decision-point guidance",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/web"
   ],
   "scripts": {
     "test": "vitest run",
