@@ -138,7 +138,7 @@ pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-all;color:#9fb0c9}summa
 <button id="pause" aria-pressed="false">Pause</button><button id="clear">Clear</button></div>
 <div id="log"></div></section>
 <script>
-const $=(i)=>document.getElementById(i);let tok=sessionStorage.getItem('mt')||'',timer,lastId=0,rows=[],paused=false,fresh=new Set(),nv=0;
+const $=(i)=>document.getElementById(i);let tok=sessionStorage.getItem('mt')||'',timer,lastId=0,rows=[],paused=false,fresh=new Set(),first=true;
 const esc=(s)=>String(s??'').replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const p2=(n)=>String(n).padStart(2,'0');
 const clock=(t)=>{const d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())};
@@ -155,11 +155,11 @@ function pass(e){
   return !q||((e.path||e.msg)+' '+(e.status||'')+' '+(e.client||'')).toLowerCase().includes(q);
 }
 function draw(){
-  const list=rows.filter(pass).slice(-300).reverse();
+  const list=rows.filter(pass).slice(-300); // oldest first, newest at the bottom
   $('kept').textContent='('+rows.length+' kept, showing '+list.length+')';
-  const box=$('log'),keep=box.scrollTop;
-  box.innerHTML=list.length?'<table><thead><tr><th>Time</th><th>Status</th><th>Method</th><th>Path / message</th><th>ms</th><th>Size</th><th>Client</th></tr></thead><tbody>'+list.map(e=>'<tr'+(fresh.has(e.id)?' class="fresh"':'')+'><td title="'+new Date(e.t).toISOString()+'">'+clock(e.t)+'</td><td>'+(e.status?'<span class="pill '+sc(e.status)+'">'+e.status+'</span>':'<span class="pill s5">err</span>')+'</td><td>'+esc(e.method||'')+'</td><td class="m">'+esc(e.path||e.msg)+(e.page?'<div class="sm">'+esc(e.page)+'</div>':'')+(e.stack?'<details><summary>Stack</summary><pre>'+esc(e.stack)+'</pre></details>':'')+'</td><td>'+(e.ms!=null?e.ms:'')+'</td><td>'+size(e.bytes)+'</td><td>'+esc(e.client||(e.src==='web'?'browser':e.src))+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">Nothing matches. Requests and browser errors appear here within 2 seconds.</div>';
-  box.scrollTop=keep;
+  const box=$('log'),stick=first||box.scrollHeight-box.scrollTop-box.clientHeight<48,keep=box.scrollTop;
+  box.innerHTML=list.length?'<table><thead><tr><th>Time</th><th>Status</th><th>Method</th><th>Path / message</th><th>ms</th><th>Size</th><th>Client</th></tr></thead><tbody>'+list.map(e=>'<tr'+(fresh.has(e.id)?' class="fresh"':'')+'><td title="'+new Date(e.t).toISOString()+'">'+clock(e.t)+'</td><td>'+(e.status?'<span class="pill '+sc(e.status)+'">'+e.status+'</span>':'<span class="pill s5">err</span>')+'</td><td>'+esc(e.method||'')+'</td><td class="m">'+esc(e.path||e.msg)+(e.page?'<div class="sm">'+esc(e.page)+'</div>':'')+(e.stack?'<details><summary>Stack</summary><pre>'+esc(e.stack)+'</pre></details>':'')+'</td><td>'+(e.ms!=null?e.ms:'')+'</td><td>'+size(e.bytes)+'</td><td>'+esc(e.client||(e.src==='web'?'browser':e.src))+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">Nothing matches. New requests and browser errors appear at the bottom within 2 seconds.</div>';
+  box.scrollTop=stick?box.scrollHeight:keep; first=false;
 }
 async function load(){
   const r=await fetch('monitor/data?since='+lastId,{headers:{authorization:'Bearer '+tok},cache:'no-store'});
