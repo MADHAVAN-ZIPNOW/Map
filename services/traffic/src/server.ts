@@ -16,6 +16,8 @@ import {
   type AheadSegment, type Dir, type Congestion,
 } from '../../../packages/core/src';
 import { Pool } from 'pg';
+import { timingSafeEqual } from 'node:crypto';
+import { MONITOR_HTML, addLog, readLogs } from './monitor';
 import { RoadIndex, hasFile, loadGeojsonSeq, sampleRoads, type Road } from './roads';
 
 const PORT = Number(process.env.PORT ?? 8090);
@@ -29,6 +31,9 @@ const DRIVE_ON: 'left' | 'right' = (process.env.DRIVE_ON as 'left' | 'right') ??
 
 // Optional Postgres (Neon) for wrong-guidance reports. Reports carry no identity: location, what the card said, what was seen.
 const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, max: 3 }) : null;
+const MONITOR_TOKEN = process.env.MONITOR_TOKEN ?? '';
+const logHits = new Map<string, number>(); // in-memory limiter for /log, never persisted
+setInterval(() => logHits.clear(), 60_000);
 const hits = new Map<string, number>(); // in-memory abuse limiter, never persisted
 setInterval(() => hits.clear(), 60_000);
 
@@ -146,6 +151,26 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === 'OPTIONS') return json(res, 204, {});
 
+    // ---- log monitor: browser errors in, token-protected dashboard out ----
+    if (path === '/log' && req.method === 'POST') {
+      const ip = req.socket.remoteAddress ?? '?';
+      logHits.set(ip, (logHits.get(ip) ?? 0) + 1);
+      if ((logHits.get(ip) ?? 0) > 60) return json(res, 429, { error: 'slow down' });
+      return json(res, addLog(await body(req)) ? 202 : 400, {});
+    }
+    if (path === '/monitor' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' });
+      return void res.end(MONITOR_HTML);
+    }
+    if (path === '/monitor/data' && req.method === 'GET') {
+      if (!MONITOR_TOKEN) return json(res, 503, { error: 'MONITOR_TOKEN not set' });
+      const got = Buffer.from((req.headers.authorization ?? '').replace(/^Bearer /, ''));
+      const want = Buffer.from(MONITOR_TOKEN);
+      if (got.length !== want.length || !timingSafeEqual(got, want)) return json(res, 401, { error: 'unauthorized' });
+      return json(res, 200, readLogs());
+    }
+    if (path === '/health') return json(res, 200, { ok: true });
+
     if (path === '/meta') return json(res, 200, { source: dataSource, simulated: DEMO, staleMs: STALE_MS, provider: PROVIDER_ENABLED, driveOn: DRIVE_ON, edges: store.size });
 
     // Opt-in anonymous probe: {edges:[{wayId,seg,wayBearing?,heading?,dir?,speedKph}]}. No ids, no traces stored.
@@ -224,6 +249,7 @@ const server = createServer(async (req, res) => {
 
     return json(res, 404, { error: 'not found' });
   } catch (e) {
+    addLog({ level: 'error', src: 'traffic', msg: (e as Error).message, stack: (e as Error).stack, page: path });
     return json(res, 400, { error: (e as Error).message });
   }
 });
@@ -233,6 +259,8 @@ function range(from: number, to: number, step = 1): number[] {
   for (let i = from; step > 0 ? i <= to : i >= to; i += step) out.push(i);
   return out;
 }
+
+process.on('unhandledRejection', (r) => { addLog({ level: 'error', src: 'traffic', msg: 'unhandledRejection: ' + String((r as Error)?.message ?? r), stack: (r as Error)?.stack }); });
 
 init().then(() => {
   if (DEMO) { simulate(); setInterval(simulate, 15_000); }

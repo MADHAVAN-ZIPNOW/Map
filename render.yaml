@@ -1,0 +1,26 @@
+# Render Blueprint. In Render: New > Blueprint > pick this repo. Free plans; the API sleeps after 15 min idle.
+services:
+  - type: web
+    name: dhisai-traffic
+    runtime: docker
+    dockerfilePath: ./services/traffic/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DEMO
+        value: "1"            # simulated speeds so the UI shows something; remove once real probes flow
+      - key: MIN_PROBES
+        value: "3"
+      - key: MONITOR_TOKEN
+        generateValue: true   # read it in Render > dhisai-traffic > Environment; it unlocks /monitor
+  - type: web
+    name: dhisai-web
+    runtime: static
+    buildCommand: npm ci && npm run build:web
+    staticPublishPath: apps/web/dist
+    envVars:
+      - key: VITE_API
+        sync: false           # set to the public URL of dhisai-traffic, e.g. https://dhisai-traffic.onrender.com
+    routes:
+      - { type: rewrite, source: /*, destination: /index.html }

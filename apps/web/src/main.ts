@@ -12,6 +12,21 @@ import { vehicleLabel, vehicleSvg } from './vehicles';
 import { availabilityHtml, availabilityProvider } from './availability';
 
 const API: string = (import.meta as any).env?.VITE_API ?? 'http://localhost:8080';
+
+// Error capture -> traffic service /log (shown on /monitor). No cookies, no user ids; query/hash stripped server-side.
+const LOG_URL = `${API}/traffic/log`;
+const sentLogs = new Set<string>();
+function reportError(msg: string, stack?: string) {
+  const key = msg.slice(0, 120);
+  if (sentLogs.has(key) || sentLogs.size > 20) return; // dedupe + cap per page load
+  sentLogs.add(key);
+  try {
+    const body = JSON.stringify({ level: 'error', src: 'web', msg, stack, page: location.href, ua: navigator.userAgent });
+    fetch(LOG_URL, { method: 'POST', body, headers: { 'content-type': 'text/plain' }, keepalive: true }).catch(() => {});
+  } catch { /* monitoring must never break the app */ }
+}
+window.addEventListener('error', (e) => reportError(e.message || 'script error', e.error?.stack));
+window.addEventListener('unhandledrejection', (e) => reportError('unhandledRejection: ' + String((e.reason as Error)?.message ?? e.reason), (e.reason as Error)?.stack));
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ico = (n: string, cls = '') => `<svg class="i ${cls}"><use href="#i-${n}"/></svg>`;
 const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } };
