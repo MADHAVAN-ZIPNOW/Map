@@ -17,7 +17,7 @@ import {
 } from '../../../packages/core/src';
 import { Pool } from 'pg';
 import { timingSafeEqual } from 'node:crypto';
-import { MONITOR_HTML, addLog, readLogs } from './monitor';
+import { MONITOR_HTML, addLog, addRequest, readLogs } from './monitor';
 import { RoadIndex, hasFile, loadGeojsonSeq, sampleRoads, type Road } from './roads';
 
 const PORT = Number(process.env.PORT ?? 8090);
@@ -148,6 +148,10 @@ function overlayFeatures(roads: Road[]) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   const path = url.pathname.replace(/^\/traffic/, '') || '/';
+  // Live request log (status, method, path without query, duration). Monitor/health traffic is skipped so it doesn't drown real requests.
+  const t0 = performance.now();
+  if (req.method !== 'OPTIONS' && !['/log', '/monitor/data', '/health'].includes(path))
+    res.on('finish', () => addRequest(req.method ?? 'GET', url.pathname, res.statusCode, performance.now() - t0));
   try {
     if (req.method === 'OPTIONS') return json(res, 204, {});
 
@@ -167,7 +171,7 @@ const server = createServer(async (req, res) => {
       const got = Buffer.from((req.headers.authorization ?? '').replace(/^Bearer /, ''));
       const want = Buffer.from(MONITOR_TOKEN);
       if (got.length !== want.length || !timingSafeEqual(got, want)) return json(res, 401, { error: 'unauthorized' });
-      return json(res, 200, readLogs());
+      return json(res, 200, readLogs(Number(url.searchParams.get('since')) || 0));
     }
     if (path === '/health') return json(res, 200, { ok: true });
 
