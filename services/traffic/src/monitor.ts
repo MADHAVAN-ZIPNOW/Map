@@ -7,7 +7,7 @@
 export type Level = 'error' | 'warn' | 'info';
 export interface LogEntry {
   id: number; t: number; level: Level; src: string; msg: string;
-  status?: number; method?: string; ms?: number; // set for HTTP request entries
+  status?: number; method?: string; path?: string; ms?: number; bytes?: number; client?: string; // HTTP request entries
   stack?: string; page?: string; ua?: string;
 }
 
@@ -33,12 +33,21 @@ export function addLog(b: any, src = 'web'): LogEntry | null {
   });
 }
 
+/** Coarse client label from a User-Agent. The raw UA and IP are never stored. */
+export function clientLabel(ua: string | undefined): string {
+  if (!ua) return 'unknown';
+  if (/bot|spider|crawl|curl|wget|python|node|go-http|axios|okhttp|java|postman|uptime|monitor|health/i.test(ua)) return 'bot/tool';
+  const mobile = /mobile|android|iphone/i.test(ua) ? ' (mobile)' : '';
+  const br = /edg\//i.test(ua) ? 'Edge' : /firefox/i.test(ua) ? 'Firefox' : /chrome|crios/i.test(ua) ? 'Chrome' : /safari/i.test(ua) ? 'Safari' : 'other';
+  return br + mobile;
+}
+
 /** One finished HTTP request. 5xx = error, 4xx = warn, the rest info. */
-export function addRequest(method: string, path: string, status: number, ms: number) {
+export function addRequest(method: string, path: string, status: number, ms: number, bytes?: number, ua?: string) {
   const p = clip(path.split(/[?#]/)[0], 160);
   return push({
     id: nextId++, t: Date.now(), level: status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info', src: 'api',
-    method: clip(method, 8), status, ms: Math.round(ms), msg: `${clip(method, 8)} ${p}`,
+    method: clip(method, 8), path: p, status, ms: Math.round(ms), bytes, client: clientLabel(ua), msg: `${clip(method, 8)} ${p}`,
   });
 }
 
@@ -115,7 +124,7 @@ svg{width:100%;height:64px;display:block}.empty{color:var(--muted);padding:18px 
 <section class="card" style="margin-bottom:12px"><h2>Events per minute, last 60 min <span class="sm">(red = warnings and errors)</span></h2><svg id="spark" viewBox="0 0 600 64" preserveAspectRatio="none" role="img" aria-label="Events per minute"></svg><div class="sm" id="peak"></div></section>
 <section class="card" style="margin-bottom:12px"><h2>Problems by frequency</h2><div class="scroll" style="max-height:240px" id="top"></div></section>
 <section class="card"><h2>Live log</h2>
-<div class="bar"><div role="group" aria-label="Filter" id="flt"><button data-f="all" aria-pressed="true">All</button> <button data-f="error" aria-pressed="false">Errors</button> <button data-f="warn" aria-pressed="false">Warnings</button> <button data-f="req" aria-pressed="false">Requests</button> <button data-f="web" aria-pressed="false">Browser</button></div>
+<div class="bar"><div role="group" aria-label="Filter" id="flt"><button data-f="all" aria-pressed="true">All</button> <button data-f="error" aria-pressed="false">Errors</button> <button data-f="warn" aria-pressed="false">Warnings</button> <button data-f="req" aria-pressed="false">Requests</button> <button data-f="web" aria-pressed="false">Browser errors</button></div>
 <input type="search" id="q" placeholder="Filter text or status, e.g. 404 or overlay" aria-label="Filter text"><span class="sm" id="cnt"></span></div>
 <div class="scroll" id="log"></div></section>
 </div>
@@ -130,7 +139,7 @@ function draw(){
   const q=$('q').value.trim().toLowerCase();
   const list=rows.filter(e=>(filter==='all'||(filter==='req'&&e.status)||(filter==='web'&&e.src==='web')||e.level===filter&&filter!=='req')&&(!q||(e.msg+' '+(e.status||'')).toLowerCase().includes(q))).slice(-300).reverse();
   $('cnt').textContent=list.length+' shown';
-  $('log').innerHTML=list.length?'<table><thead><tr><th>Time</th><th>Status</th><th>Level</th><th>Source</th><th>Message</th><th>ms</th></tr></thead><tbody>'+list.map(e=>'<tr'+(fresh.has(e.id)?' class="fresh"':'')+'><td class="t" title="'+new Date(e.t).toISOString()+'">'+clock(e.t)+'</td><td>'+(e.status?'<span class="pill '+sc(e.status)+'">'+e.status+'</span>':'<span class="sm">&ndash;</span>')+'</td><td><span class="pill '+e.level+'">'+e.level+'</span></td><td>'+esc(e.src)+'</td><td class="msg">'+esc(e.msg)+(e.page?'<div class="sm">'+esc(e.page)+'</div>':'')+(e.stack?'<details><summary class="sm" style="cursor:pointer">Stack</summary><pre>'+esc(e.stack)+'</pre></details>':'')+'</td><td class="n">'+(e.ms!=null?e.ms:'')+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">Nothing matches. Requests and browser errors appear here within 2 seconds.</div>';
+  $('log').innerHTML=list.length?'<table><thead><tr><th>Time</th><th>Status</th><th>Method</th><th>Path / message</th><th>ms</th><th>Size</th><th>Client</th></tr></thead><tbody>'+list.map(e=>'<tr'+(fresh.has(e.id)?' class="fresh"':'')+'><td class="t" title="'+new Date(e.t).toISOString()+'">'+clock(e.t)+'</td><td>'+(e.status?'<span class="pill '+sc(e.status)+'">'+e.status+'</span>':'<span class="sm">&ndash;</span>')+'</td><td>'+(e.method?esc(e.method):'<span class="pill '+e.level+'">'+e.level+'</span>')+'</td><td class="msg">'+esc(e.path||e.msg)+(e.page?'<div class="sm">'+esc(e.page)+'</div>':'')+(e.stack?'<details><summary class="sm" style="cursor:pointer">Stack</summary><pre>'+esc(e.stack)+'</pre></details>':'')+'</td><td class="n">'+(e.ms!=null?e.ms:'')+'</td><td class="n">'+(e.bytes!=null?(e.bytes>=1024?(e.bytes/1024).toFixed(1)+' KB':e.bytes+' B'):'')+'</td><td>'+esc(e.client||(e.src==='web'?'browser':e.src))+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">Nothing matches. Requests and browser errors appear here within 2 seconds.</div>';
 }
 async function load(){
   const r=await fetch('monitor/data?since='+lastId,{headers:{authorization:'Bearer '+tok},cache:'no-store'});

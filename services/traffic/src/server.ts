@@ -83,9 +83,12 @@ async function pullProvider() {
 }
 
 // ---- helpers -------------------------------------------------------------------------------------
+const sizes = new WeakMap<ServerResponse, number>(); // response bytes, for the live log
 const json = (res: ServerResponse, code: number, body: unknown) => {
-  res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
+  const out = JSON.stringify(body);
+  sizes.set(res, Buffer.byteLength(out));
+  res.writeHead(code, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(out), 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+  res.end(out);
 };
 const body = (req: IncomingMessage) => new Promise<any>((resolve, reject) => {
   let b = '';
@@ -151,7 +154,7 @@ const server = createServer(async (req, res) => {
   // Live request log (status, method, path without query, duration). Monitor/health traffic is skipped so it doesn't drown real requests.
   const t0 = performance.now();
   if (req.method !== 'OPTIONS' && !['/log', '/monitor/data', '/health'].includes(path))
-    res.on('finish', () => addRequest(req.method ?? 'GET', url.pathname, res.statusCode, performance.now() - t0));
+    res.on('finish', () => addRequest(req.method ?? 'GET', url.pathname, res.statusCode, performance.now() - t0, sizes.get(res), req.headers['user-agent']));
   try {
     if (req.method === 'OPTIONS') return json(res, 204, {});
 
@@ -163,7 +166,8 @@ const server = createServer(async (req, res) => {
       return json(res, addLog(await body(req)) ? 202 : 400, {});
     }
     if (path === '/monitor' && req.method === 'GET') {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': Buffer.byteLength(MONITOR_HTML), 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' });
+      sizes.set(res, Buffer.byteLength(MONITOR_HTML));
       return void res.end(MONITOR_HTML);
     }
     if (path === '/monitor/data' && req.method === 'GET') {
