@@ -20,6 +20,15 @@ import { timingSafeEqual } from 'node:crypto';
 import { MONITOR_HTML, addLog, addRequest, readLogs } from './monitor';
 import { RoadIndex, hasFile, loadGeojsonSeq, sampleRoads, type Road } from './roads';
 
+// Mirror the service's own console output into the monitor as LOG / WARN / ERR rows.
+for (const [fn, level] of [['log', 'info'], ['warn', 'warn'], ['error', 'error']] as const) {
+  const orig = console[fn].bind(console);
+  console[fn] = (...a: unknown[]) => {
+    orig(...a);
+    try { addLog({ level, src: 'server', msg: a.map((x) => (typeof x === 'string' ? x : x instanceof Error ? x.message : JSON.stringify(x))).join(' ') }); } catch { /* never break logging */ }
+  };
+}
+
 const PORT = Number(process.env.PORT ?? 8090);
 const ROADS_FILE = process.env.ROADS_FILE ?? 'data/roads/roads.geojsonl';
 const BBOX = process.env.ROADS_BBOX?.split(',').map(Number) as [number, number, number, number] | undefined; // w,s,e,n

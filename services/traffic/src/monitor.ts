@@ -14,7 +14,7 @@ export interface LogEntry {
 
 const MAX = 2000, MAX_NOISE = 500;
 const main: LogEntry[] = [], noisy: LogEntry[] = [];
-let nextId = 1, reqTotal = 0, req5xxTotal = 0;
+let nextId = 1, reqTotal = 0, req5xxTotal = 0, req4xxTotal = 0;
 const startedAt = Date.now();
 const VERSION = process.env.APP_VERSION ?? '0.1.0';
 const COMMIT = (process.env.RENDER_GIT_COMMIT ?? '').slice(0, 7);
@@ -56,7 +56,7 @@ const NOISE = /^\/(health|log|monitor)(\/|$)/;
 export function addRequest(method: string, path: string, status: number, ms: number, bytes?: number, ua?: string) {
   const p = clip(path.split(/[?#]/)[0], 160);
   const noise = NOISE.test(p.replace(/^\/traffic/, '') || '/') || (p === '/' && clientLabel(ua) === 'bot/tool' && status < 400);
-  if (!noise) { reqTotal++; if (status >= 500) req5xxTotal++; }
+  if (!noise) { reqTotal++; if (status >= 500) req5xxTotal++; else if (status >= 400) req4xxTotal++; }
   return push({
     id: nextId++, t: Date.now(), level: status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info', src: 'api', noise,
     method: clip(method, 8), path: p, status, ms: Math.round(ms), bytes, client: clientLabel(ua), msg: `${clip(method, 8)} ${p}`,
@@ -75,7 +75,7 @@ export function readLogs(sinceId = 0) {
     version: VERSION, commit: COMMIT, memMB: Math.round(process.memoryUsage().rss / 1048576),
     errors1h: hour.filter((e) => e.level === 'error').length, errors24h: day.filter((e) => e.level === 'error').length,
     warn1h: hour.filter((e) => e.level === 'warn').length,
-    requests: reqTotal, serverErrors: req5xxTotal,
+    requests: reqTotal, serverErrors: req5xxTotal, clientErrors: req4xxTotal,
     avgMs: req.length ? Math.round(req.reduce((s, e) => s + (e.ms ?? 0), 0) / req.length) : 0,
     p95Ms: lat.length ? lat[Math.floor(lat.length * 0.95)] : 0,
     entries: all.filter((e) => e.id > sinceId).slice(-400),
@@ -118,7 +118,7 @@ pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-all;color:#9fb0c9}summa
 @media (max-height:520px){.tiles{display:flex;overflow-x:auto}.tile{flex:none;min-width:120px}}
 </style></head><body><main>
 <form id="gate" hidden><h1>Dhisai log monitor</h1><label for="tok">Monitor token</label><input id="tok" type="password" autocomplete="current-password" required><button>Open dashboard</button><div id="gerr" class="err" role="alert"></div></form>
-<header id="hd" hidden><div><h1>Dhisai monitor</h1><div class="sm" id="sub"></div></div></header>
+<header id="hd" hidden><div><h1>Dhisai monitor</h1><div class="sm" id="sub"></div></div><div class="bar"><span class="sm" id="upd"></span><button id="refresh">Refresh</button><button id="lock">Lock</button></div></header>
 <section class="tiles" id="tiles" aria-label="Status" hidden>
 <div class="tile"><h2>Status</h2><b id="tstat" class="ok">Online</b></div>
 <div class="tile"><h2>Uptime</h2><b id="tup">-</b></div>
@@ -127,7 +127,7 @@ pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-all;color:#9fb0c9}summa
 <div class="tile"><h2>Errors (24 h)</h2><b id="te24">0</b></div>
 <div class="tile"><h2>Requests</h2><b id="treq">0</b></div>
 <div class="tile"><h2>Server errors (5xx)</h2><b id="t5">0</b></div>
-<div class="tile"><h2>Avg / p95 ms</h2><b id="tlat">-</b></div>
+<div class="tile"><h2>4xx</h2><b id="t4">0</b></div>
 <div class="tile"><h2>Memory</h2><b id="tmem">-</b></div>
 </section>
 <section id="logwrap" hidden>
@@ -135,10 +135,11 @@ pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-all;color:#9fb0c9}summa
 <div class="bar"><select id="flt" aria-label="Show"><option value="all">Everything</option><option value="error">Errors only</option><option value="problems">Warnings and errors</option><option value="req">Requests only</option><option value="web">Browser errors</option></select>
 <input type="search" id="q" placeholder="search path or message" aria-label="Search path or message">
 <label><input type="checkbox" id="hideNoise" checked> hide monitor and health polling</label>
+<label><input type="checkbox" id="follow" checked> follow newest</label>
 <button id="pause" aria-pressed="false">Pause</button><button id="clear">Clear</button></div>
 <div id="log"></div></section>
 <script>
-const $=(i)=>document.getElementById(i);let tok=sessionStorage.getItem('mt')||'',timer,lastId=0,rows=[],paused=false,fresh=new Set(),first=true;
+const $=(i)=>document.getElementById(i);let tok=sessionStorage.getItem('mt')||'',timer,lastId=0,rows=[],paused=false,fresh=new Set();
 const esc=(s)=>String(s??'').replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const p2=(n)=>String(n).padStart(2,'0');
 const clock=(t)=>{const d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())};
@@ -157,9 +158,9 @@ function pass(e){
 function draw(){
   const list=rows.filter(pass).slice(-300); // oldest first, newest at the bottom
   $('kept').textContent='('+rows.length+' kept, showing '+list.length+')';
-  const box=$('log'),stick=first||box.scrollHeight-box.scrollTop-box.clientHeight<48,keep=box.scrollTop;
-  box.innerHTML=list.length?'<table><thead><tr><th>Time</th><th>Status</th><th>Method</th><th>Path / message</th><th>ms</th><th>Size</th><th>Client</th></tr></thead><tbody>'+list.map(e=>'<tr'+(fresh.has(e.id)?' class="fresh"':'')+'><td title="'+new Date(e.t).toISOString()+'">'+clock(e.t)+'</td><td>'+(e.status?'<span class="pill '+sc(e.status)+'">'+e.status+'</span>':'<span class="pill s5">err</span>')+'</td><td>'+esc(e.method||'')+'</td><td class="m">'+esc(e.path||e.msg)+(e.page?'<div class="sm">'+esc(e.page)+'</div>':'')+(e.stack?'<details><summary>Stack</summary><pre>'+esc(e.stack)+'</pre></details>':'')+'</td><td>'+(e.ms!=null?e.ms:'')+'</td><td>'+size(e.bytes)+'</td><td>'+esc(e.client||(e.src==='web'?'browser':e.src))+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">Nothing matches. New requests and browser errors appear at the bottom within 2 seconds.</div>';
-  box.scrollTop=stick?box.scrollHeight:keep; first=false;
+  const box=$('log'),stick=$('follow').checked,keep=box.scrollTop;
+  box.innerHTML=list.length?'<table><thead><tr><th>Time</th><th>Status</th><th>Method</th><th>Path / message</th><th>ms</th><th>Size</th><th>Client</th></tr></thead><tbody>'+list.map(e=>'<tr'+(fresh.has(e.id)?' class="fresh"':'')+'><td title="'+new Date(e.t).toISOString()+'">'+clock(e.t)+'</td><td>'+(e.status?'<span class="pill '+sc(e.status)+'">'+e.status+'</span>':'<span class="pill '+(e.level==='error'?'s5':e.level==='warn'?'s4':'sx')+'">'+(e.level==='error'?'ERR':e.level==='warn'?'WARN':'LOG')+'</span>')+'</td><td>'+esc(e.method||(e.src==='web'?'browser':e.src))+'</td><td class="m">'+esc(e.path||e.msg)+(e.page?'<div class="sm">'+esc(e.page)+'</div>':'')+(e.stack?'<details><summary>Stack</summary><pre>'+esc(e.stack)+'</pre></details>':'')+'</td><td>'+(e.ms!=null?e.ms:'')+'</td><td>'+size(e.bytes)+'</td><td>'+esc(e.client||(e.src==='web'?'browser':e.src))+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">Nothing matches. New requests and browser errors appear at the bottom within 2 seconds.</div>';
+  box.scrollTop=stick?box.scrollHeight:keep;
 }
 async function load(){
   const r=await fetch('monitor/data?since='+lastId,{headers:{authorization:'Bearer '+tok},cache:'no-store'});
@@ -173,8 +174,8 @@ async function load(){
   $('tup').textContent=dur(d.uptimeS);$('tver').textContent=d.version+(d.commit?' · '+d.commit:'');
   $('te1').textContent=d.errors1h;$('te1').className=d.errors1h?'err':'ok';$('te24').textContent=d.errors24h;$('te24').className=d.errors24h?'err':'';
   $('treq').textContent=d.requests;$('t5').textContent=d.serverErrors;$('t5').className=d.serverErrors?'err':'ok';
-  $('tlat').textContent=d.avgMs+' / '+d.p95Ms;$('tmem').textContent=d.memMB+' MB';
-  $('sub').textContent='Memory only: last '+d.capacity+' events, cleared on restart. Updated '+clock(d.now);
+  $('t4').textContent=d.clientErrors;$('t4').className=d.clientErrors?'warn':'';$('treq').title='avg '+d.avgMs+' ms, p95 '+d.p95Ms+' ms';$('tmem').textContent=d.memMB+' MB';
+  $('sub').textContent='Memory only: last '+d.capacity+' events, cleared on restart.';$('upd').textContent='updated '+clock(d.now);
   draw();
 }
 function down(){$('tstat').textContent='Offline';$('tstat').className='err';$('dot').className='dot'}
@@ -182,6 +183,9 @@ function show(){['hd','tiles','logwrap'].forEach(i=>$(i).hidden=true);$('gate').
 function tick(){clearInterval(timer);$('dot').className='dot'+(paused?'':' live');$('livetxt').textContent=paused?'paused':'live';if(!paused)timer=setInterval(()=>tok&&load().catch(down),2000)}
 $('gate').onsubmit=(e)=>{e.preventDefault();tok=$('tok').value;sessionStorage.setItem('mt',tok);$('gerr').textContent='';load().then(tick).catch(()=>{$('gerr').textContent='Could not reach the server.'})};
 $('pause').onclick=()=>{paused=!paused;$('pause').setAttribute('aria-pressed',paused);$('pause').textContent=paused?'Resume':'Pause';tick();if(!paused)load().catch(down)};
+$('log').onscroll=()=>{const near=log.scrollHeight-log.scrollTop-log.clientHeight<48;if($('follow').checked!==near)$('follow').checked=near};
+$('refresh').onclick=()=>load().catch(down);
+$('lock').onclick=()=>{clearInterval(timer);sessionStorage.removeItem('mt');tok='';rows=[];lastId=0;$('tok').value='';show()};
 $('clear').onclick=()=>{rows=[];draw()};['q','flt','hideNoise'].forEach(i=>$(i).oninput=draw);
 if(tok)load().then(tick).catch(show);else show();
 </script></main></body></html>`;
