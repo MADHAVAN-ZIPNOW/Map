@@ -88,13 +88,18 @@ export const MONITOR_HTML = `<!doctype html><html lang="en"><head><meta charset=
 <style>
 :root{--bg:#f5f4f0;--card:#fff;--fg:#1c2330;--muted:#667085;--line:#e3e0d8;--accent:#1a56db;--err:#c0392b;--warn:#b7791f;--ok:#2f855a;--info:#2b6cb0;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#12161d;--card:#1b212b;--fg:#e8ecf2;--muted:#9aa4b4;--line:#2b3340;--accent:#6ea0ff;--err:#ff7a6b;--warn:#f0b84d;--ok:#5fd08b;--info:#6bb0ff;color-scheme:dark}}
-*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-main{max-width:1200px;margin:0 auto;padding:16px}
-header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%;overflow:hidden}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:12px 16px;height:100%;display:flex;flex-direction:column;min-height:0}
+#app{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+#app>*{flex:none}#app>.logcard{flex:1;min-height:0;display:flex;flex-direction:column}
+.mid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mid .scroll{max-height:84px}
+#log{flex:1;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain}
+@media (max-width:760px),(max-height:640px){.mid{display:none}.row{grid-template-columns:repeat(4,1fr)}.big{font-size:20px!important}.row .sm{display:none}}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 h1{font-size:20px;margin:0;display:flex;align-items:center;gap:10px}h2{font-size:13px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
-.big{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}.sm{font-size:12px;color:var(--muted)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.big{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}.sm{font-size:12px;color:var(--muted)}
 .err,.error{color:var(--err)}.warn{color:var(--warn)}.info{color:var(--info)}.ok{color:var(--ok)}
 .pill{display:inline-block;min-width:44px;text-align:center;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid currentColor;font-variant-numeric:tabular-nums}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--muted);display:inline-block}.dot.live{background:var(--ok);animation:p 1.4s infinite}
@@ -108,7 +113,7 @@ td.t{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums;fon
 .msg{word-break:break-word;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
 tr.fresh{animation:f 1.5s}@keyframes f{from{background:color-mix(in srgb,var(--accent) 18%,transparent)}}@media (prefers-reduced-motion:reduce){tr.fresh{animation:none}}
 pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-all;font-size:12px;color:var(--muted)}
-svg{width:100%;height:64px;display:block}.empty{color:var(--muted);padding:18px 4px}
+svg{width:100%;height:44px;display:block}.empty{color:var(--muted);padding:18px 4px}
 #gate{max-width:360px;margin:12vh auto;display:flex;flex-direction:column;gap:10px}
 </style></head><body><main>
 <form id="gate" hidden><h1>Dhisai log monitor</h1><label for="tok">Monitor token</label><input id="tok" type="password" autocomplete="current-password" required><button>Open dashboard</button><div id="gerr" class="err" role="alert"></div></form>
@@ -121,9 +126,9 @@ svg{width:100%;height:64px;display:block}.empty{color:var(--muted);padding:18px 
 <div class="card"><h2>4xx</h2><div class="big warn" id="n4">0</div></div>
 <div class="card"><h2>5xx and errors</h2><div class="big err" id="n5">0</div><div class="sm" id="nc"></div></div>
 </section>
-<section class="card" style="margin-bottom:12px"><h2>Events per minute, last 60 min <span class="sm">(red = warnings and errors)</span></h2><svg id="spark" viewBox="0 0 600 64" preserveAspectRatio="none" role="img" aria-label="Events per minute"></svg><div class="sm" id="peak"></div></section>
-<section class="card" style="margin-bottom:12px"><h2>Problems by frequency</h2><div class="scroll" style="max-height:240px" id="top"></div></section>
-<section class="card"><h2>Live log</h2>
+<div class="mid"><section class="card"><h2>Events per minute, last 60 min <span class="sm">(red = warnings and errors)</span></h2><svg id="spark" viewBox="0 0 600 64" preserveAspectRatio="none" role="img" aria-label="Events per minute"></svg><div class="sm" id="peak"></div></section>
+<section class="card"><h2>Problems by frequency</h2><div class="scroll" id="top"></div></section></div>
+<section class="card logcard"><h2>Live log</h2>
 <div class="bar"><div role="group" aria-label="Filter" id="flt"><button data-f="all" aria-pressed="true">All</button> <button data-f="error" aria-pressed="false">Errors</button> <button data-f="warn" aria-pressed="false">Warnings</button> <button data-f="req" aria-pressed="false">Requests</button> <button data-f="web" aria-pressed="false">Browser errors</button></div>
 <input type="search" id="q" placeholder="Filter text or status, e.g. 404 or overlay" aria-label="Filter text"><span class="sm" id="cnt"></span></div>
 <div class="scroll" id="log"></div></section>
